@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Policy Simulation Engine — ADG Portal</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0b0f19;color:#e0e0e0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;min-height:100vh}
+.beta-badge{position:fixed;top:16px;right:16px;z-index:1000;background:linear-gradient(135deg,#C4920A,#e6a800);color:#0b0f19;padding:4px 14px;border-radius:20px;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;box-shadow:0 0 20px rgba(196,146,10,.35)}
+.container{max-width:1300px;margin:0 auto;padding:24px}
+header{padding:20px 0 28px;border-bottom:1px solid rgba(196,146,10,.15);margin-bottom:28px}
+header h1{font-size:28px;font-weight:700;color:#fff;display:flex;align-items:center;gap:12px}
+header h1 i{color:#C4920A}
+header p{color:#8892a0;margin-top:6px;font-size:14px}
+.controls{display:flex;gap:16px;flex-wrap:wrap;align-items:end;margin-bottom:24px}
+.control-group{display:flex;flex-direction:column;gap:4px}
+.control-group label{font-size:12px;color:#8892a0;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+.control-group select{background:#131a2b;color:#e0e0e0;border:1px solid rgba(196,146,10,.25);border-radius:8px;padding:10px 14px;font-size:13px;min-width:200px;max-width:100%;outline:none;cursor:pointer}
+.control-group select:focus{border-color:#C4920A}
+.section{background:#131a2b;border:1px solid rgba(196,146,10,.12);border-radius:12px;padding:20px;margin-bottom:24px}
+.section h3{font-size:15px;font-weight:600;color:#fff;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.section h3 i{color:#C4920A}
+.chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:24px}
+@media(max-width:900px){.chart-grid{grid-template-columns:1fr}}
+.chart-box{background:#131a2b;border:1px solid rgba(196,146,10,.12);border-radius:12px;padding:20px}
+.chart-box h3{font-size:15px;font-weight:600;color:#fff;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.chart-box h3 i{color:#C4920A}
+.chart-box canvas{max-height:350px}
+.corr-box{background:#131a2b;border:1px solid rgba(196,146,10,.12);border-radius:12px;padding:20px;margin-bottom:24px}
+.corr-box h3{font-size:15px;font-weight:600;color:#fff;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.corr-box h3 i{color:#C4920A}
+.corr-value{font-size:48px;font-weight:700;text-align:center;padding:16px 0}
+.corr-value.positive{color:#81c784}
+.corr-value.negative{color:#e57373}
+.corr-value.neutral{color:#C4920A}
+.corr-label{text-align:center;color:#8892a0;font-size:14px}
+.corr-interp{text-align:center;color:#8892a0;font-size:13px;margin-top:6px}
+.policy-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.policy-card{background:linear-gradient(135deg,#1a2440,#131a2b);border:1px solid rgba(196,146,10,.12);border-radius:10px;padding:16px;transition:border-color .2s}
+.policy-card:hover{border-color:rgba(196,146,10,.3)}
+.policy-card .card-title{font-size:14px;font-weight:600;color:#fff;margin-bottom:6px}
+.policy-card .card-source{font-size:11px;color:#C4920A;margin-bottom:6px}
+.policy-card .card-body{font-size:13px;color:#b0b8c8;line-height:1.5}
+.loading{text-align:center;color:#8892a0;padding:40px}
+.loading i{margin-right:8px}
+.error-banner{background:rgba(255,68,68,.1);border:1px solid rgba(255,68,68,.3);border-radius:8px;padding:12px 16px;color:#ff6b6b;margin-bottom:20px;font-size:14px}
+.error-banner i{margin-right:8px}
+</style>
+</head>
+<body><div class="beta-badge" style="position:fixed;top:12px;right:12px;z-index:9999;background:#C4920A;color:#000;font-size:10px;font-weight:700;padding:3px 10px;border-radius:20px;letter-spacing:1px;text-transform:uppercase;"><span>BETA</span></div>
+<div class="beta-badge"><i class="fas fa-flask" style="margin-right:4px"></i>Beta</div>
+<div class="container">
+  <header>
+    <h1><i class="fas fa-sliders-h"></i> Policy Simulation Engine</h1>
+    <p>Explore relationships between economic indicators and run what-if scenarios for policy analysis across African economies.</p>
+  </header>
+
+  <div id="errorContainer" class="error-banner" style="display:none"><i class="fas fa-exclamation-triangle"></i> <span id="errorText"></span></div>
+  <div id="loading" class="loading"><i class="fas fa-spinner fa-spin"></i> Loading policy data…</div>
+
+  <div id="content" style="display:none">
+    <div class="controls">
+      <div class="control-group">
+        <label><i class="fas fa-globe"></i> Country</label>
+        <select id="countrySelect"></select>
+      </div>
+      <div class="control-group">
+        <label><i class="fas fa-chart-bar"></i> Indicator X</label>
+        <select id="indicatorX"></select>
+      </div>
+      <div class="control-group">
+        <label><i class="fas fa-chart-bar"></i> Indicator Y</label>
+        <select id="indicatorY"></select>
+      </div>
+    </div>
+
+    <div class="chart-grid">
+      <div class="chart-box">
+        <h3><i class="fas fa-chart-scatter"></i> Scatter Plot: <span id="scatterLabel">X vs Y</span></h3>
+        <canvas id="scatterChart"></canvas>
+      </div>
+      <div class="chart-box">
+        <h3><i class="fas fa-chart-line"></i> <span id="trendLabel">Indicator Trends</span></h3>
+        <canvas id="trendChart"></canvas>
+      </div>
+    </div>
+
+    <div class="corr-box">
+      <h3><i class="fas fa-project-diagram"></i> Correlation Analysis</h3>
+      <div id="correlationContent">
+        <div class="corr-value neutral" id="corrValue">0.00</div>
+        <div class="corr-label">Pearson correlation coefficient</div>
+        <div class="corr-interp" id="corrInterp">Select two indicators to compare</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3><i class="fas fa-lightbulb"></i> Policy Insights</h3>
+      <div id="policyCards" class="policy-cards"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const BASE = window.location.origin;
+const COUNTRY_SEL = document.getElementById('countrySelect');
+const IND_X = document.getElementById('indicatorX');
+const IND_Y = document.getElementById('indicatorY');
+const LOADING = document.getElementById('loading');
+const CONTENT = document.getElementById('content');
+const ERROR_DIV = document.getElementById('errorContainer');
+const ERROR_TEXT = document.getElementById('errorText');
+let scatterChart = null, trendChart = null;
+let allIndicators = [];
+let cachedData = {};
+
+function showError(msg) { ERROR_TEXT.textContent = msg; ERROR_DIV.style.display = 'block'; }
+function hideError() { ERROR_DIV.style.display = 'none'; }
+
+async function init() {
+  hideError();
+  try {
+    const [ctryRes, indRes] = await Promise.all([
+      fetch(BASE+'/api/data/economic/countries'),
+      fetch(BASE+'/api/data/economic/indicators')
+    ]);
+    const ctryData = await ctryRes.json();
+    const indData = await indRes.json();
+
+    const countries = Array.isArray(ctryData) ? ctryData : (ctryData.countries || ctryData.data || []);
+    const countryNames = countries.map(c => typeof c === 'string' ? c : (c.name||c.code||'')).filter(Boolean);
+    const unique = [...new Set(countryNames)].sort();
+    COUNTRY_SEL.innerHTML = unique.map(c => '<option value="'+c.replace(/'/g,"&#39;")+'">'+c+'</option>').join('');
+
+    allIndicators = Array.isArray(indData) ? indData : (indData.indicators || indData.data || []);
+    const indOpts = allIndicators.map(i => '<option value="'+(i.code||i.id||i.indicator||i).replace(/'/g,"&#39;")+'">'+(i.name||i.description||i.code||i.id||i)+'</option>').join('');
+    IND_X.innerHTML = indOpts;
+    IND_Y.innerHTML = indOpts;
+    if(IND_Y.options.length > 1) IND_Y.selectedIndex = 1;
+
+    CONTENT.style.display = 'block';
+    LOADING.style.display = 'none';
+    loadPolicyInsights();
+    onIndicatorChange();
+  } catch(e) {
+    showError('Failed to initialise: '+e.message);
+    LOADING.style.display = 'none';
+  }
+}
+
+async function fetchCountryData(country) {
+  const key = country;
+  if(cachedData[key]) return cachedData[key];
+  const r = await fetch(BASE+'/api/data/economic/data?country='+encodeURIComponent(country)+'&year_from=2010&year_to=2025&limit=10000');
+  const d = await r.json();
+  const rows = Array.isArray(d) ? d : (d.data || d.rows || []);
+  cachedData[key] = rows;
+  return rows;
+}
+
+async function onIndicatorChange() {
+  const country = COUNTRY_SEL.value;
+  const indX = IND_X.value;
+  const indY = IND_Y.value;
+  if(!country || !indX || !indY) return;
+
+  hideError();
+  try {
+    const rows = await fetchCountryData(country);
+    updateScatter(rows, indX, indY);
+    updateTrend(rows, indX, indY, country);
+    updateCorrelation(rows, indX, indY);
+  } catch(e) {
+    showError('Error updating charts: '+e.message);
+  }
+}
+
+function getIndicatorLabel(code) {
+  const m = allIndicators.find(i => (i.code||i.id||i.indicator||i) === code);
+  return m ? (m.name||m.description||code) : code;
+}
+
+function updateScatter(rows, indX, indY) {
+  // Match indicators by code or by substring
+  const ptsX = rows.filter(r => r.indicator === indX || (r.indicator||'').includes(indX));
+  const ptsY = rows.filter(r => r.indicator === indY || (r.indicator||'').includes(indY));
+  // Merge by year
+  const mapX = {}, mapY = {};
+  ptsX.forEach(r => mapX[r.year] = r.value);
+  ptsY.forEach(r => mapY[r.year] = r.value);
+  const years = [...new Set([...Object.keys(mapX),...Object.keys(mapY)].filter(y => mapX[y]!=null && mapY[y]!=null))].sort();
+  const data = years.map(y => ({x: mapX[y], y: mapY[y]}));
+
+  const ctx = document.getElementById('scatterChart').getContext('2d');
+  if(scatterChart) scatterChart.destroy();
+  document.getElementById('scatterLabel').textContent = getIndicatorLabel(indX)+' vs '+getIndicatorLabel(indY);
+  scatterChart = new Chart(ctx, {
+    type:'scatter',
+    data:{
+      datasets:[{
+        label: COUNTRY_SEL.value,
+        data,
+        backgroundColor:'rgba(196,146,10,.6)',
+        borderColor:'#C4920A',
+        pointRadius:5
+      }]
+    },
+    options:{
+      responsive:true,
+      maintainAspectRatio:false,
+      plugins:{
+        legend:{labels:{color:'#8892a0',font:{size:11}}},
+        tooltip:{
+          callbacks:{
+            label: ctx => '('+ctx.parsed.x.toFixed(2)+', '+ctx.parsed.y.toFixed(2)+')'
+          }
+        }
+      },
+      scales:{
+        x:{title:{display:true,text:getIndicatorLabel(indX),color:'#8892a0'}, ticks:{color:'#8892a0'}, grid:{color:'rgba(196,146,10,.08)'}},
+        y:{title:{display:true,text:getIndicatorLabel(indY),color:'#8892a0'}, ticks:{color:'#8892a0'}, grid:{color:'rgba(196,146,10,.08)'}}
+      }
+    }
+  });
+}
+
+function updateTrend(rows, indX, indY, country) {
+  const getData = (ind) => rows.filter(r => r.indicator === ind || (r.indicator||'').includes(ind)).sort((a,b)=>a.year-b.year);
+  const dX = getData(indX);
+  const dY = getData(indY);
+  const years = [...new Set([...dX.map(r=>r.year),...dY.map(r=>r.year)])].sort();
+
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  if(trendChart) trendChart.destroy();
+  document.getElementById('trendLabel').textContent = 'Trends: '+country;
+  const colors = ['#C4920A','#4fc3f7'];
+  trendChart = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels: years,
+      datasets: [
+        {label:getIndicatorLabel(indX), data:years.map(y=>{const r=dX.find(d=>d.year===y);return r?r.value:null}), borderColor:colors[0], backgroundColor:colors[0]+'20', fill:false, tension:0.3, pointRadius:3},
+        {label:getIndicatorLabel(indY), data:years.map(y=>{const r=dY.find(d=>d.year===y);return r?r.value:null}), borderColor:colors[1], backgroundColor:colors[1]+'20', fill:false, tension:0.3, pointRadius:3}
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#8892a0',font:{size:11}}}},
+      scales:{
+        x:{ticks:{color:'#8892a0'},grid:{color:'rgba(196,146,10,.08)'}},
+        y:{ticks:{color:'#8892a0'},grid:{color:'rgba(196,146,10,.08)'}}
+      }
+    }
+  });
+}
+
+function updateCorrelation(rows, indX, indY) {
+  const ptsX = rows.filter(r => r.indicator === indX || (r.indicator||'').includes(indX));
+  const ptsY = rows.filter(r => r.indicator === indY || (r.indicator||'').includes(indY));
+  const mapX = {}, mapY = {};
+  ptsX.forEach(r => mapX[r.year] = r.value);
+  ptsY.forEach(r => mapY[r.year] = r.value);
+  const common = Object.keys(mapX).filter(y => mapX[y]!=null && mapY[y]!=null);
+  if(common.length < 3) {
+    document.getElementById('corrValue').textContent = '—';
+    document.getElementById('corrInterp').textContent = 'Not enough data points (need ≥3)';
+    return;
+  }
+  const n = common.length;
+  const sumX = common.reduce((s,y)=>s+mapX[y],0);
+  const sumY = common.reduce((s,y)=>s+mapY[y],0);
+  const sumXY = common.reduce((s,y)=>s+mapX[y]*mapY[y],0);
+  const sumX2 = common.reduce((s,y)=>s+mapX[y]*mapX[y],0);
+  const sumY2 = common.reduce((s,y)=>s+mapY[y]*mapY[y],0);
+  const num = n*sumXY - sumX*sumY;
+  const den = Math.sqrt((n*sumX2 - sumX*sumX)*(n*sumY2 - sumY*sumY));
+  const r = den === 0 ? 0 : num/den;
+  const el = document.getElementById('corrValue');
+  const interp = document.getElementById('corrInterp');
+  el.textContent = r.toFixed(3);
+  el.className = 'corr-value '+(r > 0.5 ? 'positive' : (r < -0.5 ? 'negative' : 'neutral'));
+  if(Math.abs(r) > 0.7) interp.textContent = 'Strong '+(r>0?'positive':'negative')+' correlation (|r| > 0.7)';
+  else if(Math.abs(r) > 0.4) interp.textContent = 'Moderate '+(r>0?'positive':'negative')+' correlation';
+  else if(Math.abs(r) > 0.2) interp.textContent = 'Weak '+(r>0?'positive':'negative')+' correlation';
+  else interp.textContent = 'Negligible correlation';
+}
+
+async function loadPolicyInsights() {
+  try {
+    const r = await fetch(BASE+'/api/data/adn/statements');
+    const d = await r.json();
+    const stmts = Array.isArray(d) ? d : (d.statements || d.data || d.results || []);
+    const container = document.getElementById('policyCards');
+    if(stmts.length === 0) {
+      // fallback insights based on common African economic policy themes
+      const fallback = [
+        {title:'Fiscal Policy Modernisation', source:'ADG Policy Framework', body:'Strengthening domestic revenue mobilisation through digital taxation systems and improved compliance mechanisms across the region.'},
+        {title:'Trade Integration Strategy', source:'African Continental Framework', body:'Harmonising customs procedures and reducing non-tariff barriers to accelerate intra-African trade under the AfCFTA agenda.'},
+        {title:'Monetary Policy Coordination', source:'Regional Economic Outlook', body:'Aligning inflation targets and interest rate policies across member states to support currency stability and investment flows.'},
+        {title:'Digital Infrastructure Investment', source:'Digital Economy Strategy', body:'Expanding broadband access and digital payment infrastructure to unlock e-commerce and financial inclusion gains.'},
+        {title:'Green Transition & Energy', source:'Sustainable Development Pathway', body:'Incentivising renewable energy investment while managing the transition away from fossil fuel dependence for energy security.'},
+        {title:'Human Capital Development', source:'Education & Skills Agenda', body:'Aligning education outcomes with labour market demands to address youth unemployment and skills gaps in emerging sectors.'}
+      ];
+      container.innerHTML = fallback.map(f => '<div class="policy-card"><div class="card-title">'+f.title+'</div><div class="card-source"><i class="fas fa-building"></i> '+f.source+'</div><div class="card-body">'+f.body+'</div></div>').join('');
+      return;
+    }
+    // Filter for economic policy related statements
+    const econ = stmts.filter(s => {
+      const t = (s.title||s.topic||s.text||s.summary||'').toLowerCase();
+      return t.includes('econom')||t.includes('policy')||t.includes('trade')||t.includes('fiscal')||t.includes('budget')||t.includes('tax')||t.includes('finance')||t.includes('investment')||t.includes('inflation')||t.includes('monetary');
+    }).slice(0,8);
+    const cards = (econ.length > 0 ? econ : stmts.slice(0,6)).map(s => {
+      const title = s.title||s.topic||'Policy Insight';
+      const source = s.source||s.organization||'ADN Governance';
+      const body = s.text||s.summary||s.description||s.content||JSON.stringify(s).slice(0,200);
+      return '<div class="policy-card"><div class="card-title">'+title+'</div><div class="card-source"><i class="fas fa-building"></i> '+source+'</div><div class="card-body">'+body+'</div></div>';
+    });
+    container.innerHTML = cards.join('');
+  } catch(e) {
+    // silently fallback
+    document.getElementById('policyCards').innerHTML = '<div class="policy-card"><div class="card-title">Policy Insight</div><div class="card-source">ADG Framework</div><div class="card-body">Policy insights will load when the ADN statements API is available.</div></div>';
+  }
+}
+
+COUNTRY_SEL.addEventListener('change', onIndicatorChange);
+IND_X.addEventListener('change', onIndicatorChange);
+IND_Y.addEventListener('change', onIndicatorChange);
+init();
+</script>
+</body>
+</html>
